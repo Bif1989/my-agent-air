@@ -1,3 +1,4 @@
+import { handleDirectorAdvice } from "@/lib/server/director-handler";
 import { NextRequest, NextResponse } from "next/server";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase-config";
 import { tashkentDate } from "@/lib/request-freshness";
@@ -171,6 +172,7 @@ async function readBody(request: NextRequest): Promise<RequestBody> {
 }
 
 export async function POST(request: NextRequest) {
+  if (request.nextUrl.searchParams.get("mode") === "director") return handleDirectorAdvice(request);
   try {
     const response = await handlePost(request, AbortSignal.any([request.signal, AbortSignal.timeout(40000)]));
     response.headers.set("Cache-Control", "no-store");
