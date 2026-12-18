@@ -20,7 +20,7 @@ const securityHeaders = [
 
 const privateRoutes = [
   "admin", "admin-agent-detail", "agent-detail", "agents", "api", "assistant",
-  "billing", "dashboard", "deal-detail", "deals", "feed", "feed-post",
+  "billing", "dashboard", "director", "deal-detail", "deals", "feed", "feed-post",
   "feed-post-edit", "forgot-password", "login", "messages", "messenger",
   "messenger-room", "messenger-room-settings", "offers", "profile", "referral",
   "register", "request-detail", "request-edit", "requests", "reset-password",

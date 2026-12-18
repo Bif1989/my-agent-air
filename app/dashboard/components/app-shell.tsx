@@ -59,7 +59,7 @@ export default function AppShell({ children, session, activePath = "" }: { child
   const accountId = useRef(session?.user.id || getStoredSession()?.user.id);
   const isDashboard = activePath === "/dashboard";
 
-  const inAiSection = pathname === "/dashboard" || pathname === "/feed" || pathname.startsWith("/feed/");
+  const inAiSection = pathname === "/director" || pathname === "/dashboard" || pathname === "/feed" || pathname.startsWith("/feed/");
   const inRequestSection = pathname === "/rfq-control" || pathname === "/requests" || pathname.startsWith("/requests/");
   const inChatSection = pathname === "/support" || pathname === "/messenger" || pathname.startsWith("/messenger/");
   const inCabinetSection = pathname === "/deals" || pathname.startsWith("/deals/") || pathname.startsWith("/messages/") || pathname === "/billing" || pathname.startsWith("/billing/") || pathname === "/profile" || pathname === "/referral" || pathname.startsWith("/referral/") || pathname === "/admin" || pathname.startsWith("/admin/");
@@ -87,6 +87,7 @@ export default function AppShell({ children, session, activePath = "" }: { child
   const sectionTabs: Array<{ label: string; href: string; active: boolean }> = inAiSection
     ? [
         { label: isRu ? "AI центр" : "AI markaz", href: "/dashboard", active: pathname === "/dashboard" },
+        { label: isRu ? "Директор тура" : "Tur direktori", href: "/director", active: pathname === "/director" },
         { label: isRu ? "Посты" : "Postlar", href: "/feed", active: pathname === "/feed" || pathname.startsWith("/feed/") },
       ]
     : inRequestSection
