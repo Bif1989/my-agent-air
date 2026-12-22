@@ -176,3 +176,61 @@ test('no speech and rejected OpenAI key preserve their error codes', async () =>
   provider({allowed:true},Response.json({error:{message:'private error'}},{status:401}));
   res = await POST(request()); assert.equal(res.status,503); assert.equal((await res.json()).code,'AI_NOT_CONFIGURED');
 });
+
+function speechScenario(t, replies, override) {
+  const old = process.env.OPENAI_TRANSCRIBE_MODEL;
+  const original = global.fetch;
+  if (override === undefined) delete process.env.OPENAI_TRANSCRIBE_MODEL;
+  else process.env.OPENAI_TRANSCRIBE_MODEL = override;
+  t.after(() => {
+    global.fetch = original;
+    if (old === undefined) delete process.env.OPENAI_TRANSCRIBE_MODEL;
+    else process.env.OPENAI_TRANSCRIBE_MODEL = old;
+  });
+  const calls = {reservations:0, audio:[]};
+  global.fetch = async (url,options) => {
+    if (url.endsWith('/auth/v1/user')) return Response.json({id:'actor'});
+    if (url.endsWith('/rpc/consume_ai_voice_quota')) {
+      calls.reservations++;
+      return Response.json({allowed:true});
+    }
+    calls.audio.push({url,...options});
+    return replies.shift();
+  };
+  return calls;
+}
+test('recorded speech retries only on rejected hints, with one quota and deadline', async t => {
+  for (const [status,param] of [[400,'keywords[0]'],[422,'prompt'],[400,'temperature']]) {
+    const c = speechScenario(t,[Response.json({error:{param}},{status}), Response.json({text:' Chust '})]);
+    assert.deepEqual(await (await POST(request())).json(),{text:'Chust'});
+    assert.equal(c.reservations,1);
+    assert.equal(c.audio.length,2);
+    const [first,last]=c.audio;
+    assert.equal(first.signal,last.signal);
+    for (const call of c.audio) {
+      assert.equal(call.url,'https://api.openai.com/v1/audio/transcriptions');
+      assert.equal(call.body.get('model'),'gpt-transcribe');
+      assert.equal(call.body.get('response_format'),'json');
+      assert.equal(call.body.get('file').size,500);
+    }
+    assert.ok(first.body.getAll('keywords[]').includes('Chust'));
+    assert.deepEqual([...last.body.keys()],['file','model','response_format']);
+  }
+});
+test('no stale fallback, repeated hint retries, auth retries or malformed file retries', async t => {
+  for (const [status,param] of [[400,'file'],[401,'prompt'],[403,'model'],[404,'model'],[422,'file'],[429,'keywords'],[500,'prompt'],[400,'prompt']]) {
+    const c=speechScenario(t,Array.from({length:2},()=>Response.json({error:{param}},{status})));
+    const res=await POST(request());
+    assert.equal(res.status,[401,403].includes(status)?503:502);
+    assert.equal(c.audio.length,param==='prompt' && status===400 ? 2 : 1);
+    assert.ok(c.audio.every(r=>r.body.get('model')==='gpt-transcribe'));
+    assert.equal(c.reservations,1);
+  }
+});
+test('legacy voice overrides move to recorded speech, other configured IDs survive', async t => {
+  for (const model of [' gpt-4o-transcribe ','whisper-1','gpt-4o-mini-transcribe','gpt-4o-mini-transcribe-2025-03-20','gpt-4o-mini-transcribe-2025-12-15','custom-stt']) {
+    const c=speechScenario(t,[Response.json({text:'Salom'})],model);
+    assert.equal((await POST(request())).status,200);
+    assert.equal(c.audio[0].body.get('model'),model==='custom-stt'?model:'gpt-transcribe');
+  }
+});

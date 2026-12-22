@@ -43,3 +43,11 @@ These are supplier quotation questionnaires, not claims that a supplier can conf
 - Amadeus Flight Offers Search: airports, dates, return journeys and traveler/cabin structure — https://github.com/amadeus4dev/amadeus-open-api-specification/blob/main/spec/json/FlightOffersSearch_v2_swagger_specification.json
 - Agoda API reference: hotel dates, rooms, adults, child ages and room/night price basis — https://developer.pps.agoda.com/docs/api-reference
 - OpenAI Structured Outputs: strict response schema — https://platform.openai.com/docs/guides/structured-outputs
+
+## OpenAI model selection (local patch, 2026-12-22)
+
+The RFQ and director routes share OPENAI_AI_MODEL. Default and the nine
+standard IDs in the 2027-01-14 retirement table resolve to gpt-6-luna with
+reasoning.effort=none. Other nonblank overrides are trimmed and preserved.
+Review ft: IDs against the base model separately. No audio settings are shared.
+Run npm test before release. See https://developers.openai.com/api/docs/deprecations

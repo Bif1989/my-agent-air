@@ -6,6 +6,11 @@ export const maxDuration = 30;
 
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_BODY_BYTES = MAX_AUDIO_BYTES + 64 * 1024;
+// Recorded voice input only. Preserve other explicit provider choices.
+const legacySpeech = new Set([
+  "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-mini-transcribe-2025-03-20",
+  "gpt-4o-mini-transcribe-2025-12-15", "whisper-1",
+]);
 const TRANSCRIPTION_KEYWORDS = [
   "Toshkent", "Samarqand", "Buxoro", "Xiva", "Namangan", "Chust", "Zomin",
   "aviabilet", "mehmonxona", "turagent", "turoperator", "transfer", "gid",
@@ -84,11 +89,12 @@ async function readAudio(request: NextRequest, signal: AbortSignal) {
   return { audio, extension };
 }
 
-function transcriptionForm(audio: File, extension: string, model: string) {
+function transcriptionForm(audio: File, extension: string, model: string, hints: boolean) {
   const upstream = new FormData();
   upstream.append("file", audio, `voice.${extension}`);
   upstream.append("model", model);
   upstream.append("response_format", "json");
+  if (!hints) return upstream;
   upstream.append("temperature", "0");
   upstream.append("prompt", TRANSCRIPTION_PROMPT);
   if (model === "gpt-transcribe") {
@@ -99,14 +105,14 @@ function transcriptionForm(audio: File, extension: string, model: string) {
   return upstream;
 }
 
-async function callTranscription(apiKey: string, audio: File, extension: string, model: string, signal: AbortSignal) {
+async function callTranscription(apiKey: string, audio: File, extension: string, model: string, signal: AbortSignal, hints = true) {
   const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}` },
-    body: transcriptionForm(audio, extension, model),
+    body: transcriptionForm(audio, extension, model, hints),
     signal,
   });
-  const data = await response.json().catch(() => ({})) as { text?: string; error?: { code?: string; message?: string } };
+  const data = await response.json().catch(() => ({})) as { text?: string; error?: { code?: string; message?: string; param?: string } };
   return { response, data };
 }
 
@@ -133,24 +139,23 @@ async function handlePost(request: NextRequest, signal: AbortSignal) {
 
   signal.throwIfAborted();
   const configuredModel = process.env.OPENAI_TRANSCRIBE_MODEL?.trim();
-  const preferredModel = configuredModel || "gpt-transcribe";
-  let usedModel = preferredModel;
-  let { response, data } = await callTranscription(apiKey, audio, extension, preferredModel, signal);
+  const model = !configuredModel || legacySpeech.has(configuredModel) ? "gpt-transcribe" : configuredModel;
+  let { response, data } = await callTranscription(apiKey, audio, extension, model, signal);
 
-  // Some API projects or recordings can reject a newer model/hint combination.
-  // Fall back once to the proven high-accuracy transcription model instead of
-  // failing the user's voice input outright.
-  if (!response.ok && preferredModel === "gpt-transcribe" && [400, 403, 404, 422].includes(response.status)) {
+  // A rejected optional hint can be retried once with the same file and deadline.
+  // A missing model, failed permission, throttling or invalid file cannot be fixed this way.
+  const param = data?.error?.param?.split("[")[0];
+  if (model === "gpt-transcribe" && [400, 422].includes(response.status) &&
+      param && ["prompt", "keywords", "temperature"].includes(param)) {
     signal.throwIfAborted();
-    usedModel = "gpt-4o-transcribe";
-    ({ response, data } = await callTranscription(apiKey, audio, extension, usedModel, signal));
+    ({ response, data } = await callTranscription(apiKey, audio, extension, model, signal, false));
   }
 
   signal.throwIfAborted();
   if (!response.ok) {
     console.error("AI transcription failed", {
       status: response.status,
-      model: usedModel,
+      model,
       code: data.error?.code || "unknown",
     });
     if ([401, 403].includes(response.status)) return reply("AI_NOT_CONFIGURED", "Ovozli AI sozlamalarini tekshirish kerak.", 503);
