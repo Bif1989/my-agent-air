@@ -169,3 +169,27 @@ test("AI cannot introduce an unsupported check, an amount, an action or arbitrar
     assert.equal(calls.length, 4);
   }
 });
+
+test("director uses the same Luna policy for default and stale configuration", async () => {
+  for (const configured of [undefined, "  ", " gpt-4.1-mini ", "gpt-4o-2024-11-20"]) {
+    const calls = mock();
+    if (configured === undefined) delete process.env.OPENAI_AI_MODEL;
+    else process.env.OPENAI_AI_MODEL = configured;
+    assert.deepEqual(await (await POST(request())).json(), {source:"ai",advice:"confirm_capacity"});
+    const body = JSON.parse(calls.at(-1).options.body);
+    assert.equal(body.model, "gpt-6-luna");
+    assert.deepEqual(body.reasoning, {effort:"none"});
+    assert.equal(body.max_output_tokens,256);
+    assert.equal(body.store,false);
+    assert.equal(body.text.format.strict,true);
+  }
+});
+
+test("director falls back to rules for partial or conflicting recommendations", async () => {
+  const part = {type:"output_text",text:'{"advice":"verify_terms"}'};
+  for (const msg of [{status:"incomplete",content:[part]}, {content:[part,part]}]) {
+    mock({upstream:()=>Response.json({status:"completed",output:[{type:"message",role:"assistant",...msg}]})});
+    assert.deepEqual(await (await POST(request({...metrics,belowTarget:1}))).json(),
+      {source:"rules",advice:"review_margin"});
+  }
+});

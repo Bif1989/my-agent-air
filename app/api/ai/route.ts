@@ -1,3 +1,5 @@
+import { completedText, type OpenAiResponse } from "@/lib/server/openai-output";
+import { textOptions } from "@/lib/server/openai-model";
 import { handleDirectorAdvice } from "@/lib/server/director-handler";
 import { NextRequest, NextResponse } from "next/server";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase-config";
@@ -37,12 +39,6 @@ type RequestBody = {
   };
 };
 
-type OpenAiResponse = {
-  status?: string;
-  output_text?: string;
-  output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
-};
-
 type ParsedAiReply = {
   message?: string;
   action?: AiAction;
@@ -52,16 +48,6 @@ type ParsedAiReply = {
   suggestions?: string[];
   warnings?: string[];
 };
-
-function extractOutputText(data: OpenAiResponse) {
-  if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim();
-  for (const item of data.output || []) {
-    for (const content of item.content || []) {
-      if (content.type === "output_text" && typeof content.text === "string" && content.text.trim()) return content.text.trim();
-    }
-  }
-  return "";
-}
 
 function sanitizeHistory(history: HistoryItem[] | undefined) {
   if (!Array.isArray(history)) return [];
@@ -205,7 +191,6 @@ async function handlePost(request: NextRequest, signal: AbortSignal) {
     throw new AiRouteError(code, code === "ACCOUNT_INACTIVE" ? 403 : code === "AI_UNAVAILABLE" ? 503 : 429);
   }
 
-  const model = process.env.OPENAI_AI_MODEL || "gpt-6-luna";
   const stats = sanitizeStats(body.context?.stats);
   const today = tashkentDate();
   const locale = body.context?.locale === "ru" ? "ru" : "uz";
@@ -268,9 +253,8 @@ async function handlePost(request: NextRequest, signal: AbortSignal) {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model,
+      ...textOptions(process.env.OPENAI_AI_MODEL),
       store: false,
-      ...(model === "gpt-6-luna" ? { reasoning: { effort: "none" } } : {}),
       input: [
         { role: "system", content: systemInstruction },
         ...history,
@@ -332,8 +316,9 @@ async function handlePost(request: NextRequest, signal: AbortSignal) {
   }
 
   const data = (await response.json()) as OpenAiResponse;
-  const outputText = extractOutputText(data);
-  if (data.status && data.status !== "completed") throw new AiRouteError("AI_INCOMPLETE", 502);
+  if (data?.status !== "completed") throw new AiRouteError("AI_INCOMPLETE", 502);
+  const outputText = completedText(data);
+  if (!outputText) throw new AiRouteError("AI_INVALID_RESPONSE", 502);
   let parsed: ParsedAiReply;
   try { parsed = JSON.parse(outputText) as ParsedAiReply; }
   catch { throw new AiRouteError("AI_INVALID_RESPONSE", 502); }

@@ -33,3 +33,12 @@ Branch: fix/ai-voice-safety. O'zgarishlar faqat lokal; GitHub push, migratsiya q
 ## Paketni lokal checkoutga qo'llash
 
 `ai-voice-safety.patch` git patch bo'lib, c60327b bazasiga tayyorlangan. Avval checkout boshidagi yangi o'zgarishlarni tekshiring. So'ng `git apply --check ai-voice-safety.patch`, undan keyin `git apply ai-voice-safety.patch` ishlatiladi. Patchni qo'llash o'zi deploy emas; push/migratsiya/deploy uchun alohida ruxsat kerak.
+
+## Recorded input (2026-12-22 patch)
+
+OPENAI_TRANSCRIBE_MODEL defaults to gpt-transcribe. Old plain transcription
+IDs listed in legacySpeech resolve to gpt-transcribe. Confirm model access on
+a test project first. The /v1/audio/transcriptions route no longer requires
+gpt-4o-transcribe. HTTP 400/422 naming prompt, keywords or temperature allows
+a single retry without hints, under the original timeout and quota. 403/404
+now surface the existing error path. Check permissions before release.

@@ -1,3 +1,5 @@
+import { completedText, type OpenAiResponse } from "@/lib/server/openai-output";
+import { textOptions } from "@/lib/server/openai-model";
 export type DirectorMetrics = {
   paid: number;
   freeSeats: number;
@@ -41,12 +43,6 @@ export function directorChecks(m: DirectorMetrics): DirectorAdvice[] {
   return checks;
 }
 
-type ModelResponse = {
-  status?: string;
-  output_text?: string;
-  output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
-};
-
 // The provider only ranks pre-approved checks. No raw user text, IDs, exact
 // passenger counts, commercial terms or supplier quotes cross this boundary.
 export async function chooseDirectorCheck(
@@ -55,7 +51,6 @@ export async function chooseDirectorCheck(
   apiKey: string,
   signal: AbortSignal,
 ): Promise<DirectorAdvice | null> {
-  const model = process.env.OPENAI_AI_MODEL?.trim() || "gpt-6-luna";
   const indicators = {
     group: metrics.paid <= 8 ? "small" : metrics.paid <= 32 ? "medium" : "large",
     seats: metrics.freeSeats === 0 ? "full" : metrics.freeSeats <= 2 ? "tight" : "available",
@@ -69,10 +64,9 @@ export async function chooseDirectorCheck(
     cache: "no-store",
     signal,
     body: JSON.stringify({
-      model,
+      ...textOptions(process.env.OPENAI_AI_MODEL),
       store: false,
       max_output_tokens: 256,
-      ...(model === "gpt-6-luna" ? { reasoning: { effort: "none" } } : {}),
       input: [
         {
           role: "system",
@@ -101,11 +95,7 @@ export async function chooseDirectorCheck(
     }),
   });
   if (!response.ok) return null;
-  const data = (await response.json()) as ModelResponse;
-  if (data.status !== "completed") return null;
-  const parts = data.output?.flatMap((item) => item.content || []) || [];
-  if (parts.some((part) => part.type === "refusal")) return null;
-  const text = data.output_text || parts.find((part) => part.type === "output_text")?.text;
+  const text = completedText((await response.json()) as OpenAiResponse);
   if (!text) return null;
   const choice = JSON.parse(text);
   if (!choice || typeof choice !== "object" || Object.keys(choice).length !== 1) return null;

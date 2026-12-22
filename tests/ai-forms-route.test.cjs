@@ -101,3 +101,53 @@ test('malformed and oversized bodies cannot trigger paid calls', async () => {
   assert.equal((await POST(request({ message: 'x'.repeat(128001) }))).status, 413);
   assert.ok(!calls.some(call => call.url.startsWith('https://api.openai.com')));
 });
+test('RFQ keeps strict Luna settings for empty and retiring overrides, respects other IDs', async t => {
+  const previous = process.env.OPENAI_AI_MODEL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.OPENAI_AI_MODEL;
+    else process.env.OPENAI_AI_MODEL = previous;
+  });
+  const legacy = ['gpt-4o','gpt-4o-2024-08-06','gpt-4o-2024-11-20','gpt-4o-mini',
+    'gpt-4o-mini-2024-07-18','gpt-4.1','gpt-4.1-2025-04-14','gpt-4.1-mini','gpt-4.1-mini-2025-04-14'];
+  for (const value of [undefined,'  ',' gpt-6-luna ',...legacy,' custom-model ']) {
+    if (value === undefined) delete process.env.OPENAI_AI_MODEL;
+    else process.env.OPENAI_AI_MODEL = value;
+    const calls = mockProvider(completed());
+    const response = await POST(request({message:'Samarqandga mehmonxona kerak'}));
+    assert.equal(response.status,200);
+    const body = JSON.parse(calls.find(c => c.url.endsWith('/v1/responses')).options.body);
+    const other = value === ' custom-model ';
+    assert.equal(body.model,other ? 'custom-model' : 'gpt-6-luna');
+    assert.deepEqual(body.reasoning,other ? undefined : {effort:'none'});
+    assert.equal(body.store,false);
+    assert.equal(body.text.format.strict,true);
+    assert.equal(body.max_output_tokens,3500);
+  }
+  const {textOptions} = require('../lib/server/openai-model.ts');
+  for (const id of ['gpt-4o-transcribe','gpt-4o-mini-transcribe','ft:gpt-4o:org:name:id']) {
+    assert.equal(textOptions(id).model,id);
+  }
+});
+
+for (const scenario of ['missing status', 'mixed refusal', 'unfinished message', 'ambiguous text']) {
+  test('RFQ rejects ' + scenario + ' even when JSON looks valid', async () => {
+    const result = completed();
+    const msg = result.output[0];
+    msg.type = 'message';
+    msg.role = 'assistant';
+    if (scenario === 'missing status') delete result.status;
+    if (scenario === 'mixed refusal') {
+      result.output_text = msg.content[0].text;
+      result.output.push({type:'message',role:'assistant',content:[{type:'refusal',refusal:'declined'}]});
+    }
+    if (scenario === 'unfinished message') msg.status = 'incomplete';
+    if (scenario === 'ambiguous text') msg.content.push({...msg.content[0]});
+    const calls = mockProvider(result);
+    const res = await POST(request({message:'Самарканд, 2 взрослых, 1 ребенок 7 лет, 1 номер с завтраком'}));
+    const body = await res.json();
+    assert.equal(res.status,502);
+    assert.ok(['AI_INCOMPLETE','AI_INVALID_RESPONSE'].includes(body.code));
+    assert.equal(body.requests,undefined);
+    assert.equal(calls.filter(c=>c.url.endsWith('/responses')).length,1);
+  });
+}
