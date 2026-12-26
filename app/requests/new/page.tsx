@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import AppShell from "@/app/dashboard/components/app-shell";
 import RequestForm from "@/app/requests/request-form";
 import ActingRoleSelector from "@/app/requests/acting-role-selector";
-import { createRequest } from "@/app/requests/requests-api";
+import { createRequest, type RequestDistributionMode, type RequestPayload } from "@/app/requests/requests-api";
 import { getMyBillingRoles } from "@/app/billing/billing-api";
 import type { BillingRoleOption } from "@/lib/billing-roles";
 import { getStoredSession, type AuthSession } from "@/lib/supabase-auth";
@@ -23,6 +23,7 @@ export default function NewRequestPage() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [roles, setRoles] = useState<BillingRoleOption[]>([]);
   const [actingRole, setActingRole] = useState("");
+  const [distributionMode, setDistributionMode] = useState<RequestDistributionMode>("targeted");
 
   useEffect(() => {
     const storedSession = getStoredSession();
@@ -43,11 +44,11 @@ export default function NewRequestPage() {
     return () => window.clearTimeout(timeoutId);
   }, []);
 
-  async function handleCreate(payload: Parameters<typeof createRequest>[0]) {
+  async function handleCreate(payload: RequestPayload) {
     if (!session) throw new Error(isRu ? "Сессия не найдена. Войдите снова." : "Session topilmadi. Qaytadan kiring.");
     if (roles.length > 1 && !actingRole) throw new Error(isRu ? "Выберите направление, от имени которого создаёте запрос." : "So‘rovni qaysi yo‘nalish nomidan yaratayotganingizni tanlang.");
     try {
-      const created = await createRequest({ ...payload, acting_role: actingRole || roles[0]?.role || null }, session.user.id);
+      const created = await createRequest({ ...payload, distribution_mode: distributionMode, acting_role: actingRole || roles[0]?.role || null }, session.user.id);
       router.push(`/requests/${created.id}`);
     } catch (error) {
       throw error instanceof Error ? error : new Error(isRu ? "Не удалось создать запрос. Попробуйте ещё раз." : "So‘rovni yaratib bo‘lmadi. Qayta urinib ko‘ring.");
@@ -67,6 +68,20 @@ export default function NewRequestPage() {
           {draftMissing && <p role="alert" className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">{isRu ? "Черновик недоступен или срок хранения истёк. Откройте его заново из истории AI-чата." : "Qoralama topilmadi yoki saqlash muddati tugadi. Uni AI chat tarixidan qayta oching."}</p>}
           {ready && <>
             <ActingRoleSelector roles={roles} value={actingRole} onChange={setActingRole} isRu={isRu} />
+            <fieldset className="mb-7 rounded-2xl border border-slate-200 p-4 sm:p-5">
+              <legend className="px-2 text-sm font-semibold text-[#0b1f3a]">{isRu ? "Кому направить запрос?" : "So‘rov kimlarga yuborilsin?"}</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${distributionMode === "targeted" ? "border-blue-500 bg-blue-50" : "border-slate-200"}`}>
+                  <input type="radio" name="distribution_mode" value="targeted" checked={distributionMode === "targeted"} onChange={() => setDistributionMode("targeted")} className="mt-1 h-4 w-4 shrink-0" />
+                  <span><span className="block text-sm font-semibold text-[#0b1f3a]">{isRu ? "Geo-Tender · рекомендуется" : "Geo-Tender · tavsiya etiladi"}</span><span className="mt-1 block text-xs leading-5 text-slate-600">{isRu ? "Подбор партнёров по услуге, месту, вместимости и репутации. География влияет на рейтинг, но не является жёсткой границей." : "Xizmat, manzil, sig‘im va ishonchlilik bo‘yicha hamkorlar saralanadi. Hudud mosligi ustuvor, lekin qat’iy chegara emas."}</span></span>
+                </label>
+                <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${distributionMode === "broadcast" ? "border-amber-500 bg-amber-50" : "border-slate-200"}`}>
+                  <input type="radio" name="distribution_mode" value="broadcast" checked={distributionMode === "broadcast"} onChange={() => setDistributionMode("broadcast")} className="mt-1 h-4 w-4 shrink-0" />
+                  <span><span className="block text-sm font-semibold text-[#0b1f3a]">{isRu ? "Открытый B2B-тендер" : "Ochiq B2B tender"}</span><span className="mt-1 block text-xs leading-5 text-slate-600">{isRu ? "Доступен участникам рынка с действующим доступом. Возможны уведомления согласно их настройкам." : "Ruxsatga ega faol bozor ishtirokchilari ko‘rishi mumkin. Ularning sozlamalariga muvofiq xabarnoma yuborilishi mumkin."}</span></span>
+                </label>
+              </div>
+              {distributionMode === "broadcast" && <p role="status" className="mt-3 text-xs leading-5 text-amber-800">{isRu ? "Перед публикацией проверьте, что запрос не содержит персональных данных туристов или конфиденциальных сведений." : "E’lon qilishdan oldin so‘rovda turistlarning shaxsiy yoki maxfiy ma’lumotlari yo‘qligini tekshiring."}</p>}
+            </fieldset>
             <RequestForm initialValues={draft} submitLabel={isRu ? "Создать запрос" : "So‘rovni yaratish"} submittingLabel={isRu ? "Создание..." : "Yaratilmoqda..."} onSubmit={handleCreate} />
           </>}
         </section>

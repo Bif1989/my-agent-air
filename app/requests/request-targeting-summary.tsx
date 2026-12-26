@@ -50,6 +50,7 @@ function reasonText(target: RequestTargetRecord, isRu: boolean) {
     parts.push(label ? (isRu ? label.ru : label.uz) : reason.capability_type);
   }
   if (reason.city) parts.push(reason.city);
+  if (reason.service_area) parts.push(`${tr(isRu, "xizmat hududi", "зона обслуживания")}: ${reason.service_area}`);
   if (reason.verified) parts.push(tr(isRu, "tasdiqlangan profil", "проверенный профиль"));
   if (reason.capacity != null && reason.pax != null && Number(reason.capacity) >= Number(reason.pax)) parts.push(tr(isRu, "sig‘im mos", "вместимость подходит"));
   if (reason.trust_score != null) {

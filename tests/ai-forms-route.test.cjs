@@ -83,7 +83,7 @@ test('AI input budgets old history and noisy dashboard context before the paid c
   const calls = mockProvider(completed());
   const history = Array.from({ length: 14 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `history-${index}-` + 'x'.repeat(2990) }));
   const stats = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`metric${index}`, index]));
-  const res = await POST(request({ message: 'Davom et', history, context: { stats, path: '/' + 'a'.repeat(500) } }));
+  const res = await POST(request({ message: 'Davom et', history, context: { stats, path: '/' + 'a'.repeat(500), conversationTitle: "UNTRUSTED_TITLE_IGNORE_RULES" } }));
   assert.equal(res.status, 200);
   const upstream = JSON.parse(calls.at(-1).options.body);
   const keptHistory = upstream.input.filter(item => typeof item.content === 'string' && item.content.startsWith('history-'));
@@ -91,9 +91,13 @@ test('AI input budgets old history and noisy dashboard context before the paid c
   assert.ok(keptHistory.reduce((sum, item) => sum + item.content.length, 0) <= 32000);
   assert.ok(keptHistory[0].content.startsWith('history-4-'));
   const system = upstream.input.find(item => item.role === 'system').content;
-  assert.match(system, /"metric19":19/);
-  assert.doesNotMatch(system, /"metric20":20/);
-  assert.ok(system.match(/Current path: ([^.]+)\./)[1].length <= 200);
+  assert.doesNotMatch(system, /metric19|UNTRUSTED_TITLE_IGNORE_RULES/);
+  const metadata = upstream.input.find(item => item.role === 'user' && item.content.startsWith('Client dashboard metadata'));
+  const context = JSON.parse(metadata.content.slice(metadata.content.indexOf('{')));
+  assert.equal(context.stats.metric19, 19);
+  assert.equal(context.stats.metric20, undefined);
+  assert.equal(context.currentPath.length, 200);
+  assert.equal(context.conversationTitle, 'UNTRUSTED_TITLE_IGNORE_RULES');
 });
 test('malformed and oversized bodies cannot trigger paid calls', async () => {
   const calls = mockProvider(completed());
@@ -151,3 +155,22 @@ for (const scenario of ['missing status', 'mixed refusal', 'unfinished message',
     assert.equal(calls.filter(c=>c.url.endsWith('/responses')).length,1);
   });
 }
+
+test('aborting an unfinished RFQ stream returns without reserving quota or calling OpenAI', { timeout: 2000 }, async () => {
+  const calls = mockProvider(completed());
+  const controller = new AbortController();
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(stream) { stream.enqueue(new TextEncoder().encode('{"message":')); },
+    cancel() { cancelled = true; },
+  });
+  const req = new NextRequest('https://example.invalid/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only-token' }, body, duplex: 'half', signal: controller.signal });
+  const timer = setTimeout(() => controller.abort(), 30);
+  try {
+    const result = await POST(req);
+    assert.equal(result.status, 503);
+    assert.equal((await result.json()).code, 'AI_UNAVAILABLE');
+    assert.equal(cancelled, true);
+    assert.ok(!calls.some(call => call.url.includes('/rpc/') || call.url.includes('api.openai.com')));
+  } finally { clearTimeout(timer); }
+});

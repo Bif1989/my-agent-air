@@ -9,12 +9,12 @@ import { UiControls, useUiSettings } from "@/lib/ui-settings";
 export default function Home() {
   const { isRu } = useUiSettings();
   const features = isRu ? [
-    { name: "Exchange", description: "Управляйте запросами по перелётам и услугам в одном месте.", icon: "↔" },
+    { name: "Geo-Tender", description: "Публикуйте запросы по месту и услуге, получайте предложения от подходящих партнёров.", icon: "↔" },
     { name: "Agent Chat", description: "Быстро связывайтесь с надёжными партнёрами.", icon: "◌" },
     { name: "Deals", description: "Ведите сделки с понятными условиями и историей.", icon: "◇" },
     { name: "Agent Network", description: "Находите профессиональных агентов по всему Узбекистану.", icon: "⌁" },
   ] : [
-    { name: "Exchange", description: "Parvoz va xizmatlar bo‘yicha so‘rovlarni bir joyda boshqaring.", icon: "↔" },
+    { name: "Geo-Tender", description: "Manzil va xizmat bo‘yicha so‘rov e’lon qiling, mos hamkorlardan taklif oling.", icon: "↔" },
     { name: "Agent Chat", description: "Ishonchli hamkorlar bilan tez va qulay bog‘laning.", icon: "◌" },
     { name: "Deals", description: "Kelishuvlarni aniq shartlar va tarix bilan yuriting.", icon: "◇" },
     { name: "Agent Network", description: "O‘zbekiston bo‘ylab professional agentlar tarmog‘ini kashf eting.", icon: "⌁" },
@@ -80,8 +80,8 @@ export default function Home() {
                   <h2 className="mt-3 break-words text-xl font-semibold sm:text-2xl">{isRu ? "Управляйте сотрудничеством в одном месте" : "Hamkorlikni bir joyda boshqaring"}</h2>
                   <div className="mt-6 space-y-4">
                     {(isRu
-                      ? [["01", "Найдите агентов", "Ищите активных партнёров по услугам."], ["02", "Обменивайтесь предложениями", "Ведите запросы и предложения с понятными условиями."], ["03", "Завершайте сделки", "Продолжайте безопасный рабочий процесс на основе принятого предложения."]]
-                      : [["01", "Agentlarni toping", "Faol hamkorlarni xizmatlari bo‘yicha qidiring."], ["02", "Taklif almashing", "So‘rovlar va takliflarni aniq shartlar bilan yuriting."], ["03", "Bitimni yakunlang", "Qabul qilingan takliflar asosida xavfsiz ish jarayonini davom ettiring."]]
+                      ? [["01", "Geo-Tender", "Укажите услугу и место — система подберёт подходящих партнёров."], ["02", "Обменивайтесь предложениями", "Ведите запросы и предложения с понятными условиями."], ["03", "Завершайте сделки", "Продолжайте безопасный рабочий процесс на основе принятого предложения."]]
+                      : [["01", "Geo-Tender", "Xizmat va manzilni kiriting — tizim mos hamkorlarni saralaydi."], ["02", "Taklif almashing", "So‘rovlar va takliflarni aniq shartlar bilan yuriting."], ["03", "Bitimni yakunlang", "Qabul qilingan takliflar asosida xavfsiz ish jarayonini davom ettiring."]]
                     ).map(([number, title, description]) => (
                       <div key={number} className="flex gap-3 rounded-xl bg-slate-50 p-3">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-xs font-bold text-blue-700">{number}</span>
