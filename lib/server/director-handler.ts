@@ -11,10 +11,10 @@ export async function handleDirectorAdvice(request: Request) {
   if (!/^Bearer \S+$/.test(authorization) || authorization.length > 4096) {
     return reply({ code: "UNAUTHORIZED" }, 401);
   }
-  const metrics = await readBoundedJson(request, 512);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
+  const metrics = await readBoundedJson(request, 512, signal);
   if (!isDirectorMetrics(metrics)) return reply({ code: "INVALID_INPUT" }, 400);
 
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
   const headers = { apikey: SUPABASE_KEY, Authorization: authorization };
   const checks = directorChecks(metrics);
   const fallback = { source: "rules", advice: checks[0] };
