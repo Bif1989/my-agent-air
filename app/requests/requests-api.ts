@@ -5,6 +5,8 @@ import type { ServiceData } from "@/lib/service-request";
 
 export const REQUEST_SELECT = "id,created_by,acting_role,category,origin,destination,travel_date,adults,children,infants,baggage,budget,currency,description,service_details,form_version,distribution_mode,status,created_at,updated_at,creator:profiles!requests_created_by_fkey(id,full_name,company_name,city,phone,agent_type,is_verified)";
 
+export type RequestDistributionMode = "targeted" | "broadcast";
+
 export type RequestStatus = "open" | "accepted" | "closed" | "cancelled";
 
 export type RequestCreator = {
@@ -34,7 +36,7 @@ export type RequestRecord = {
   description: string | null;
   service_details?: ServiceData;
   form_version?: number;
-  distribution_mode?: "targeted" | "broadcast";
+  distribution_mode?: RequestDistributionMode;
   status: RequestStatus;
   created_at: string;
   updated_at: string;
@@ -58,7 +60,10 @@ export type RequestPayload = {
   form_version?: number;
 };
 
+export type RequestCreatePayload = RequestPayload & { distribution_mode?: RequestDistributionMode };
+
 export type ListRequestOptions = {
+  distributionMode?: RequestDistributionMode;
   status?: RequestStatus | "all";
   category?: string;
   search?: string;
@@ -90,6 +95,7 @@ export async function listRequests(options: ListRequestOptions = {}) {
   const params = new URLSearchParams({ select: REQUEST_SELECT, order: "created_at.desc,id.desc", limit: String(Math.min(100, Math.max(1, options.limit || 20))), offset: String(Math.max(0, options.offset || 0)) });
   if (options.status && options.status !== "all") params.set("status", `eq.${options.status}`);
   if (options.category) params.set("category", `eq.${options.category}`);
+  if (options.distributionMode) params.set("distribution_mode", `eq.${options.distributionMode}`);
   if (options.createdBy) params.set("created_by", `eq.${options.createdBy}`);
   const conditions: string[] = [];
   if (options.freshness) conditions.push(requestFreshnessFilter(options.freshness));
@@ -113,11 +119,11 @@ export function getRequest(id: string) {
   });
 }
 
-export async function createRequest(payload: RequestPayload, createdBy: string) {
+export async function createRequest(payload: RequestCreatePayload, createdBy: string) {
   const response = await authenticatedSupabaseFetch("requests", {
     method: "POST",
     headers: { "Content-Type": "application/json", Prefer: "return=representation" },
-    body: JSON.stringify({ ...payload, created_by: createdBy, status: "open" }),
+    body: JSON.stringify({ ...payload, distribution_mode: payload.distribution_mode === "broadcast" ? "broadcast" : "targeted", created_by: createdBy, status: "open" }),
   });
   const rows = await readJson<RequestRecord[]>(response);
   return rows[0];

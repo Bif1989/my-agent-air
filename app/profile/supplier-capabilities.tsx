@@ -35,6 +35,8 @@ const PRICE_LABELS: Record<SupplierPriceBasis, { uz: string; ru: string }> = {
   per_unit: { uz: "1 birlik uchun", ru: "За единицу" },
 };
 
+const UZBEKISTAN_REGIONS = ["Qoraqalpog‘iston", "Andijon", "Buxoro", "Farg‘ona", "Jizzax", "Xorazm", "Namangan", "Navoiy", "Qashqadaryo", "Samarqand", "Sirdaryo", "Surxondaryo", "Toshkent viloyati", "Toshkent shahri"];
+
 const TYPE_OPTIONS = Object.keys(TYPE_LABELS) as SupplierCapabilityType[];
 const PRICE_OPTIONS = Object.keys(PRICE_LABELS) as SupplierPriceBasis[];
 const tr = (isRu: boolean, uz: string, ru: string) => isRu ? ru : uz;
@@ -173,7 +175,7 @@ export default function SupplierCapabilities({ defaultCity }: { defaultCity: str
     {editing && <div className="mt-7 border-t border-slate-100 pt-6">
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Xizmat turi", "Тип услуги")}<select value={editing.capability_type} disabled={Boolean(editing.id)} onChange={(event) => updateField("capability_type", event.target.value as SupplierCapabilityType)} className={fieldClass()}>{TYPE_OPTIONS.map((type) => <option key={type} value={type} disabled={!editing.id && usedTypes.has(type)}>{typeLabel(type, isRu)}</option>)}</select></label>
-        <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Viloyat", "Область")}<input value={editing.region} maxLength={100} onChange={(event) => updateField("region", event.target.value)} placeholder={tr(isRu, "Masalan, Namangan", "Например, Наманган")} className={fieldClass()} /></label>
+        <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Viloyat", "Область")}<input list="geo-tender-regions" value={editing.region} maxLength={100} onChange={(event) => updateField("region", event.target.value)} placeholder={tr(isRu, "Masalan, Namangan", "Например, Наманган")} className={fieldClass()} /><datalist id="geo-tender-regions">{UZBEKISTAN_REGIONS.map((region) => <option key={region} value={region} />)}</datalist></label>
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Asosiy shahar *", "Основной город *")}<input value={editing.city} maxLength={100} onChange={(event) => updateField("city", event.target.value)} placeholder={tr(isRu, "Masalan, Chust", "Например, Чуст")} className={fieldClass()} /></label>
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Tuman", "Район")}<input value={editing.district} maxLength={100} onChange={(event) => updateField("district", event.target.value)} className={fieldClass()} /></label>
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Manzil", "Адрес")}<input value={editing.address} maxLength={240} onChange={(event) => updateField("address", event.target.value)} className={fieldClass()} /></label>

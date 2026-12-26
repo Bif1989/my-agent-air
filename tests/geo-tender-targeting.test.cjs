@@ -166,3 +166,48 @@ test('push reports success only for an accepted send, regardless of mixed subscr
   assert.deepEqual(removed, ['bad', 'bad-mixed']);
   assert.match(read('app/requests/request-targeting-summary.tsx'), /target\.push_sent_at/);
 });
+
+test('distribution API defaults to targeted, allows explicit broadcast and filters server-side', async () => {
+  const ts = require('typescript');
+  const vm = require('node:vm');
+  const calls = [];
+  const exports = {};
+  const context = {
+    exports, URLSearchParams,
+    require(name) {
+      if (name.endsWith('/inflight-dedupe')) return { dedupeInFlight: (_scope, _key, read) => read() };
+      if (name.endsWith('/request-freshness')) return { requestFreshnessFilter: () => '', searchFilterText: () => '' };
+      if (name.endsWith('/supabase-auth')) return {
+        getStoredSession: () => ({ user: { id: 'test-user' } }),
+        authenticatedSupabaseFetch: async (url, options) => {
+          calls.push({ url, options });
+          return { json: async () => [{ id: 'test-id' }] };
+        },
+      };
+      throw new Error(name);
+    },
+  };
+  vm.runInNewContext(ts.transpile(read('app/requests/requests-api.ts'), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }), context);
+  const payload = { category: 'Gid', destination: 'Namangan' };
+  await exports.createRequest(payload, 'test-user');
+  await exports.createRequest({ ...payload, distribution_mode: 'broadcast' }, 'test-user');
+  await exports.createRequest({ ...payload, distribution_mode: 'unexpected' }, 'test-user');
+  assert.deepEqual(calls.map(call => JSON.parse(call.options.body).distribution_mode), ['targeted', 'broadcast', 'targeted']);
+  await exports.listRequests({ distributionMode: 'targeted', offset: 20 });
+  const params = new URLSearchParams(calls.at(-1).url.split('?')[1]);
+  assert.equal(params.get('distribution_mode'), 'eq.targeted');
+  assert.equal(params.get('offset'), '20');
+  await exports.listRequests();
+  assert.equal(new URLSearchParams(calls.at(-1).url.split('?')[1]).has('distribution_mode'), false);
+});
+test('new tender form exposes explicit modes without changing editing permissions', () => {
+  const source = read('app/requests/new/page.tsx');
+  assert.match(source, /useState<RequestDistributionMode>\("targeted"\)/);
+  assert.match(source, /distribution_mode: distributionMode/);
+  assert.match(source, /value="targeted"/);
+  assert.match(source, /value="broadcast"/);
+  assert.match(source, /distributionMode === "broadcast"/);
+  const market = read('app/requests/page.tsx');
+  assert.match(market, /distributionMode: marketDistribution \|\| undefined/);
+  assert.match(market, /setMarketDistribution\(event\.target\.value as "" \| RequestDistributionMode\); setMarketPage\(0\)/);
+});

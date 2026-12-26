@@ -12,7 +12,7 @@ import { createOffer, listIncomingOffers, listMyOffers, updateOffer, withdrawOff
 import { getStoredSession, type AuthSession } from "@/lib/supabase-auth";
 import { useUiSettings } from "@/lib/ui-settings";
 import { formatAirline } from "@/data/airlines";
-import { deleteRequest, listRequests, type RequestRecord, type RequestStatus } from "@/app/requests/requests-api";
+import { deleteRequest, listRequests, type RequestRecord, type RequestStatus, type RequestDistributionMode } from "@/app/requests/requests-api";
 
 const categories = ["Aviachipta", "Tur paket", "Mehmonxona", "Transfer", "Gid", "Viza", "Boshqa"];
 const categoryRu: Record<string, string> = { Aviachipta: "Авиабилет", "Tur paket": "Турпакет", Mehmonxona: "Отель", Transfer: "Трансфер", Gid: "Гид", Viza: "Виза", Boshqa: "Другое" };
@@ -91,6 +91,7 @@ function MarketRequestCard({ request, isOwner, isFormOpen, hasOffered, offerMess
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">{cat(request.category, isRu)}</span>
+            <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-[11px] font-semibold text-cyan-800">{request.distribution_mode === "broadcast" ? tr(isRu, "Ochiq tender", "Открытый тендер") : "Geo-Tender"}</span>
             {isOwner && <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-[11px] font-bold text-cyan-700">{tr(isRu, "Mening so‘rovim", "Мой запрос")}</span>}
           </div>
           <h2 className="mt-3 text-xl font-semibold text-[#0b1f3a]">{requestTitle(request)}</h2>
@@ -125,7 +126,7 @@ function MyRequestCard({ request, offersCount, isRu, isDeleting, onDelete }: { r
   return <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-200 hover:shadow-md sm:p-6">
     <Link href={`/requests/${request.id}`} className="block rounded-2xl focus:outline-none focus:ring-4 focus:ring-blue-100">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-600">{tr(isRu, "Siz yaratgan so‘rov", "Ваш запрос")}</p><h2 className="mt-2 text-xl font-semibold text-[#0b1f3a]">{requestTitle(request)}</h2><p className="mt-1 text-sm text-slate-500">{cat(request.category, isRu)} · {formatDate(request.travel_date, isRu)}</p></div>
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-600">{tr(isRu, "Siz yaratgan so‘rov", "Ваш запрос")}</p><h2 className="mt-2 text-xl font-semibold text-[#0b1f3a]">{requestTitle(request)}</h2><p className="mt-1 text-sm text-slate-500">{cat(request.category, isRu)} · {formatDate(request.travel_date, isRu)} · {request.distribution_mode === "broadcast" ? tr(isRu, "Ochiq tender", "Открытый тендер") : "Geo-Tender"}</p></div>
         <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${requestStatusClass(request.status, current)}`}>{request.status === "open" && !current ? tr(isRu, "Muddati o‘tgan", "Истёк") : requestStatusLabel(request.status, isRu)}</span>
       </div>
       <div className="mt-5 rounded-2xl border border-slate-200 p-4"><RequestServiceDetails request={request} compact /></div>
@@ -214,6 +215,7 @@ export default function RequestsPage() {
   const [marketFreshness, setMarketFreshness] = useState<"current" | "expired">("current");
   const [marketRequests, setMarketRequests] = useState<RequestRecord[]>([]);
   const [marketCategory, setMarketCategory] = useState("");
+  const [marketDistribution, setMarketDistribution] = useState<"" | RequestDistributionMode>("");
   const [marketSearch, setMarketSearch] = useState("");
   const [isMarketLoading, setIsMarketLoading] = useState(true);
   const [marketError, setMarketError] = useState("");
@@ -260,7 +262,7 @@ export default function RequestsPage() {
     const timeoutId = window.setTimeout(() => {
       setIsMarketLoading(true);
       setMarketError("");
-      listRequests({ status: "open", category: marketCategory, search: marketSearch, freshness: marketFreshness, offset: marketPage * 20 })
+      listRequests({ status: "open", category: marketCategory, distributionMode: marketDistribution || undefined, search: marketSearch, freshness: marketFreshness, offset: marketPage * 20 })
         .then((rows) => { if (active) setMarketRequests(rows); })
         .catch((requestError: unknown) => {
           if (requestError instanceof Error && (requestError.message === "AUTH_SESSION_EXPIRED" || requestError.message === "AUTH_SESSION_MISSING")) { window.location.replace("/login"); return; }
@@ -269,7 +271,7 @@ export default function RequestsPage() {
         .finally(() => { if (active) setIsMarketLoading(false); });
     }, 350);
     return () => { active = false; window.clearTimeout(timeoutId); };
-  }, [session, tab, marketCategory, marketSearch, marketFreshness, marketPage, isRu]);
+  }, [session, tab, marketCategory, marketDistribution, marketSearch, marketFreshness, marketPage, isRu]);
 
   useEffect(() => {
     if (!session || tab !== "market") return;
@@ -367,7 +369,7 @@ export default function RequestsPage() {
 
   const offerCountByRequest = incomingOffers.reduce<Record<string, number>>((acc, offer) => { acc[offer.request_id] = (acc[offer.request_id] || 0) + 1; return acc; }, {});
   const pendingIncomingCount = incomingOffers.filter((offer) => offer.status === "pending").length;
-  function clearMarketFilters() { setMarketPage(0); setMarketCategory(""); setMarketSearch(""); }
+  function clearMarketFilters() { setMarketPage(0); setMarketCategory(""); setMarketDistribution(""); setMarketSearch(""); }
   function clearMyFilters() { setMyPage(0); setMyStatus("all"); setMyCategory(""); setMySearch(""); }
   const inputClass = "rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100";
 
@@ -385,7 +387,7 @@ export default function RequestsPage() {
     <nav aria-label={tr(isRu, "Ish maydoni bo‘limlari", "Разделы рабочей зоны")} className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{tabs.map((item) => <button key={item.id} type="button" onClick={() => changeTab(item.id)} className={`rounded-2xl border px-4 py-3 text-left transition ${tab === item.id ? "border-blue-500 bg-blue-600 text-white shadow-md" : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-blue-50/40"}`}><div className="flex items-center justify-between gap-2"><span className="text-sm font-bold">{item.label}</span>{item.id === "incoming-offers" && pendingIncomingCount > 0 && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${tab === item.id ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-700"}`}>{pendingIncomingCount}</span>}</div><p className={`mt-1 text-[11px] ${tab === item.id ? "text-blue-100" : "text-slate-400"}`}>{item.hint}</p></button>)}</nav>
 
     {tab === "market" && <section className="mt-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="grid gap-3 md:grid-cols-[1fr_1.4fr_auto]"><select value={marketCategory} onChange={(event) => { setMarketCategory(event.target.value); setMarketPage(0); }} className={inputClass}><option value="">{tr(isRu, "Barcha xizmatlar", "Все категории")}</option>{categories.map((item) => <option key={item} value={item}>{isRu ? categoryRu[item] : item}</option>)}</select><input value={marketSearch} onChange={(event) => { setMarketSearch(event.target.value); setMarketPage(0); }} placeholder={tr(isRu, "Yo‘nalish yoki xizmatni qidiring", "Поиск по маршруту или услуге")} className={inputClass} />{(marketCategory || marketSearch) && <button type="button" onClick={clearMarketFilters} className="rounded-xl px-3 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50">{tr(isRu, "Tozalash", "Сбросить")}</button>}</div><label className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">{tr(isRu, "Ko‘rsatish", "Показывать")}<select value={marketFreshness} onChange={(event) => { setMarketFreshness(event.target.value as "current" | "expired"); setMarketPage(0); }} className={inputClass}><option value="current">{tr(isRu, "Amaldagi so‘rovlar", "Актуальные запросы")}</option><option value="expired">{tr(isRu, "Arxiv — muddati o‘tgan", "Архив — истёкшие")}</option></select></label></div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="grid gap-3 md:grid-cols-[1fr_1.4fr_auto]"><select value={marketCategory} onChange={(event) => { setMarketCategory(event.target.value); setMarketPage(0); }} className={inputClass}><option value="">{tr(isRu, "Barcha xizmatlar", "Все категории")}</option>{categories.map((item) => <option key={item} value={item}>{isRu ? categoryRu[item] : item}</option>)}</select><input value={marketSearch} onChange={(event) => { setMarketSearch(event.target.value); setMarketPage(0); }} placeholder={tr(isRu, "Yo‘nalish yoki xizmatni qidiring", "Поиск по маршруту или услуге")} className={inputClass} />{(marketCategory || marketDistribution || marketSearch) && <button type="button" onClick={clearMarketFilters} className="rounded-xl px-3 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50">{tr(isRu, "Tozalash", "Сбросить")}</button>}</div><label className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">{tr(isRu, "Ko‘rsatish", "Показывать")}<select value={marketFreshness} onChange={(event) => { setMarketFreshness(event.target.value as "current" | "expired"); setMarketPage(0); }} className={inputClass}><option value="current">{tr(isRu, "Amaldagi so‘rovlar", "Актуальные запросы")}</option><option value="expired">{tr(isRu, "Arxiv — muddati o‘tgan", "Архив — истёкшие")}</option></select></label><label className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">{tr(isRu, "Tender turi", "Тип тендера")}<select value={marketDistribution} onChange={(event) => { setMarketDistribution(event.target.value as "" | RequestDistributionMode); setMarketPage(0); }} className={inputClass}><option value="">{tr(isRu, "Barcha tenderlar", "Все тендеры")}</option><option value="targeted">Geo-Tender</option><option value="broadcast">{tr(isRu, "Ochiq B2B tender", "Открытый B2B-тендер")}</option></select></label><p className="mt-3 text-xs leading-5 text-slate-500">{tr(isRu, "Mos so‘rovlarni olish uchun profilingizda xizmat turi, shahar va qamrov hududlarini to‘ldiring.", "Чтобы получать подходящие запросы, укажите услуги, город и зоны обслуживания в профиле.")} <Link href="/profile" className="font-semibold text-blue-600 underline">{tr(isRu, "Xizmat profilini ochish", "Открыть профиль услуг")}</Link></p></div>
       {marketError && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{marketError}</p>}
       <div className="mt-6">{isMarketLoading ? <LoadingCards /> : marketRequests.length ? <div className="space-y-4">{marketRequests.map((request) => <MarketRequestCard key={request.id} request={request} isRu={isRu} isOwner={session?.user.id === request.created_by} isFormOpen={openOfferRequestId === request.id} hasOffered={offeredRequestIds.has(request.id)} offerMessage={offerSuccessId === request.id ? tr(isRu, "Taklif yuborildi", "Предложение отправлено") : ""} onToggleForm={() => setOpenOfferRequestId((current) => current === request.id ? null : request.id)} onSubmitOffer={(payload) => submitMarketOffer(request.id, payload)} />)}</div> : <EmptyState title={tr(isRu, "Hozircha so‘rovlar yo‘q", "Пока нет запросов")} description={tr(isRu, "Filtrlarni o‘zgartirib ko‘ring yoki keyinroq qayting.", "Попробуйте изменить фильтры или вернитесь позже.")} />}</div>
       <Pagination page={marketPage} onChange={setMarketPage} hasNext={marketRequests.length === 20} disabled={isMarketLoading} isRu={isRu} />
