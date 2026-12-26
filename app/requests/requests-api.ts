@@ -1,9 +1,10 @@
 import { dedupeInFlight } from "@/lib/inflight-dedupe";
 import { requestFreshnessFilter, searchFilterText } from "@/lib/request-freshness";
 import { authenticatedSupabaseFetch, getStoredSession } from "@/lib/supabase-auth";
+import type { GeoRegion } from "@/lib/geo-regions";
 import type { ServiceData } from "@/lib/service-request";
 
-export const REQUEST_SELECT = "id,created_by,acting_role,category,origin,destination,travel_date,adults,children,infants,baggage,budget,currency,description,service_details,form_version,distribution_mode,status,created_at,updated_at,creator:profiles!requests_created_by_fkey(id,full_name,company_name,city,phone,agent_type,is_verified)";
+export const REQUEST_SELECT = "id,created_by,acting_role,category,origin,destination,travel_date,adults,children,infants,baggage,budget,currency,description,service_details,form_version,distribution_mode,geo_region,status,created_at,updated_at,creator:profiles!requests_created_by_fkey(id,full_name,company_name,city,phone,agent_type,is_verified)";
 
 export type RequestDistributionMode = "targeted" | "broadcast";
 
@@ -37,6 +38,7 @@ export type RequestRecord = {
   service_details?: ServiceData;
   form_version?: number;
   distribution_mode?: RequestDistributionMode;
+  geo_region?: GeoRegion | null;
   status: RequestStatus;
   created_at: string;
   updated_at: string;
@@ -60,7 +62,7 @@ export type RequestPayload = {
   form_version?: number;
 };
 
-export type RequestCreatePayload = RequestPayload & { distribution_mode?: RequestDistributionMode };
+export type RequestCreatePayload = RequestPayload & { distribution_mode?: RequestDistributionMode; geo_region?: GeoRegion | null };
 
 export type ListRequestOptions = {
   distributionMode?: RequestDistributionMode;

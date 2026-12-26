@@ -166,7 +166,7 @@ export default function RequestDetailPage() {
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
           <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">So‘rov ma’lumoti</p>
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-[#0b1f3a] sm:text-3xl">{requestTitle(request)}</h1>
+            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-[#0b1f3a] sm:text-3xl">{requestTitle(request)}</h1>{request.geo_region && <p className="mt-2 text-sm font-semibold text-cyan-700">Geo-Tender · {request.geo_region}</p>}
             <p className="mt-2 text-sm text-slate-500">{request.category} · {isOwner ? "Siz yaratgansiz" : `So‘rov egasi: ${creatorName}`}</p>
           </div>
           <span className={`w-fit rounded-full px-4 py-2 text-sm font-semibold ${isOpen ? "bg-emerald-50 text-emerald-700" : request.status === "cancelled" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-600"}`}>{requestStatuses[request.status]}</span>
@@ -210,7 +210,7 @@ export default function RequestDetailPage() {
       </div>
 
       {!isOwner && <RequestOfferPanel key={request.id} request={request} />}
-      {id && ((!isOwner && !isAdmin) || !isOpen) && <RequestTargetingSummary key={`${id}:${isOwner || isAdmin}`} requestId={id} isOwner={isOwner || isAdmin === true} canRecordView={!isOwner && isAdmin === false} distributionMode={request.distribution_mode || "targeted"} />}
+      {id && ((!isOwner && !isAdmin) || !isOpen) && <RequestTargetingSummary key={`${id}:${isOwner || isAdmin}`} requestId={id} isOwner={isOwner || isAdmin === true} canRecordView={!isOwner && isAdmin === false} scopeRegion={request.geo_region} distributionMode={request.distribution_mode || "targeted"} />}
       {(isOwner || isAdmin) && isOpen && <SupplierMatching request={request} />}
 
       {isOwner && <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">

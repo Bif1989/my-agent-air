@@ -16,6 +16,8 @@ export type RequestTargetRecord = {
     destination?: string | null;
     city?: string | null;
     service_area?: string | null;
+    region?: string | null;
+    scope_region?: string | null;
     trust_score?: number;
     trust_bonus?: number;
     rating_average?: number | null;
@@ -75,4 +77,12 @@ export async function declineOwnRequestTarget(requestId: string) {
 export async function getOwnRequestTarget(requestId: string) {
   const rows = await listOwnRequestTargets([requestId]);
   return rows[0] || null;
+}
+// Existing owner/admin-authorized RPC. Do not call from realtime polling.
+export async function rescoreRequestTargets(requestId: string) {
+  await authenticatedSupabaseFetch("rpc/refresh_request_targets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ p_request_id: requestId, p_limit: 20 }),
+  });
 }
