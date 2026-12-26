@@ -126,10 +126,11 @@ export async function listOwnSupplierCapabilities() {
 export async function saveOwnSupplierCapability(capability: EditableSupplierCapability) {
   const profileId = currentUserId();
   const city = nullableText(capability.city);
+  const region = nullableText(capability.region);
   const payload = {
     profile_id: profileId,
     capability_type: capability.capability_type,
-    region: nullableText(capability.region),
+    region,
     city,
     district: nullableText(capability.district),
     address: nullableText(capability.address),
@@ -138,7 +139,7 @@ export async function saveOwnSupplierCapability(capability: EditableSupplierCapa
     currency: capability.currency,
     price_basis: capability.price_basis,
     details: cleanDetails(capability),
-    onboarding_status: city ? "complete" : "in_progress",
+    onboarding_status: city && region ? "complete" : "in_progress",
     is_active: capability.is_active,
   };
 

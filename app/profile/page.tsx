@@ -291,7 +291,7 @@ export default function ProfilePage() {
         <ProfilePreview profile={preview} services={form.services} verified={profile.is_verified} />
       </div>}
 
-      {!loading && profile && <SupplierCapabilities defaultCity={form.city} />}
+      {!loading && profile && <SupplierCapabilities defaultCity={profile.city || ""} defaultRegion={profile.region || ""} />}
       {!loading && <NotificationSettings />}
     </div>
   </AppShell>;

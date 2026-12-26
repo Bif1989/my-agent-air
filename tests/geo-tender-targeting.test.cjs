@@ -211,3 +211,35 @@ test('new tender form exposes explicit modes without changing editing permission
   assert.match(market, /distributionMode: marketDistribution \|\| undefined/);
   assert.match(market, /setMarketDistribution\(event\.target\.value as "" \| RequestDistributionMode\); setMarketPage\(0\)/);
 });
+
+test('strict regional Geo-Tender uses explicit canonical regions and never broadens silently', () => {
+  const catalog = read('lib/geo-regions.ts');
+  const selection = read('app/requests/new/page.tsx');
+  const api = read('app/requests/requests-api.ts');
+  assert.match(selection, /UZBEKISTAN_REGIONS\.map/);
+  assert.match(selection, /geo_region: distributionMode === "targeted" \? geoRegion \|\| null : null/);
+  assert.match(api, /distribution_mode,geo_region,status/);
+  assert.match(api, /geo_region\?: GeoRegion \| null/);
+  const migrations = fs.readdirSync(path.join(process.cwd(), 'supabase/migrations')).filter(file => file.endsWith('_geo_tender_region_integrity.sql'));
+  assert.equal(migrations.length, 1);
+  const migration = read('supabase/migrations/' + migrations[0]);
+  const names = [...catalog.matchAll(/"([^"]+(?:viloyati|shahri|Respublikasi))"/g)].map(match => match[1]);
+  assert.equal(new Set(names).size,14);
+  for (const name of names) assert.ok(migration.includes("'" + name + "'"), name);
+  assert.match(migration, /v_request\.geo_region is null or geo\.effective_region=v_request\.geo_region or exists/);
+  assert.match(migration, /revoke update \(geo_region\).*authenticated, anon/);
+  assert.match(migration, /where id=p_request_id for update/);
+  assert.match(read('.github/workflows/quality.yml'), /node tests\/integration\/geo-tender-region\.cjs/);
+});
+test('supplier onboarding requires both city and region, and owner rescore is explicit', () => {
+  const profile = read('app/profile/page.tsx');
+  assert.match(profile, /defaultRegion=\{profile\.region \|\| ""\}/);
+  const capabilities = read('app/profile/supplier-capabilities-api.ts');
+  assert.match(capabilities, /onboarding_status: city && region \? "complete" : "in_progress"/);
+  const api = read('app/requests/request-targeting-api.ts');
+  assert.match(api, /rpc\/refresh_request_targets/);
+  const summary = read('app/requests/request-targeting-summary.tsx');
+  assert.match(summary, /if \(rescore && canRescore\) await rescoreRequestTargets\(requestId\)/);
+  assert.match(summary, /refreshOwner\(false, false\)/); // realtime only reloads, no rescoring
+  assert.match(summary, /refreshOwner\(true, true, canRescore\)/);
+});

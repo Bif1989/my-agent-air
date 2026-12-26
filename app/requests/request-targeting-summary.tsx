@@ -8,6 +8,7 @@ import {
   getOwnRequestTarget,
   listRequestTargets,
   markOwnRequestTargetViewed,
+  rescoreRequestTargets,
   type RequestTargetRecord,
 } from "@/app/requests/request-targeting-api";
 import { subscribeToRequestTargets } from "@/lib/supabase-realtime";
@@ -50,6 +51,7 @@ function reasonText(target: RequestTargetRecord, isRu: boolean) {
     parts.push(label ? (isRu ? label.ru : label.uz) : reason.capability_type);
   }
   if (reason.city) parts.push(reason.city);
+  if (reason.region) parts.push(reason.region);
   if (reason.service_area) parts.push(`${tr(isRu, "xizmat hududi", "зона обслуживания")}: ${reason.service_area}`);
   if (reason.verified) parts.push(tr(isRu, "tasdiqlangan profil", "проверенный профиль"));
   if (reason.capacity != null && reason.pax != null && Number(reason.capacity) >= Number(reason.pax)) parts.push(tr(isRu, "sig‘im mos", "вместимость подходит"));
@@ -74,7 +76,7 @@ function targetsForStage(targets: RequestTargetRecord[], stage: FunnelStage | nu
   return targets.filter((target) => target.status === stage);
 }
 
-export default function RequestTargetingSummary({ requestId, isOwner, canRecordView = !isOwner, distributionMode = "targeted" }: { requestId: string; isOwner: boolean; canRecordView?: boolean; distributionMode?: "targeted" | "broadcast" }) {
+export default function RequestTargetingSummary({ requestId, isOwner, canRecordView = !isOwner, distributionMode = "targeted", canRescore = false, scopeRegion }: { requestId: string; isOwner: boolean; canRecordView?: boolean; distributionMode?: "targeted" | "broadcast"; canRescore?: boolean; scopeRegion?: string | null }) {
   const router = useRouter();
   const { isRu } = useUiSettings();
   const isTargeted = distributionMode === "targeted";
@@ -108,11 +110,12 @@ export default function RequestTargetingSummary({ requestId, isOwner, canRecordV
     return () => { active = false; };
   }, [canRecordView, isOwner, isTargeted, requestId]);
 
-  const refreshOwner = useCallback(async (showSpinner = true, showError = true) => {
+  const refreshOwner = useCallback(async (showSpinner = true, showError = true, rescore = false) => {
     if (!isOwner) return;
     if (showSpinner) setRefreshing(true);
     if (showError) setError("");
     try {
+      if (rescore && canRescore) await rescoreRequestTargets(requestId);
       setTargets(await listRequestTargets(requestId));
       setLastUpdatedAt(new Date());
       setError("");
@@ -121,7 +124,7 @@ export default function RequestTargetingSummary({ requestId, isOwner, canRecordV
     } finally {
       if (showSpinner) setRefreshing(false);
     }
-  }, [isOwner, requestId]);
+  }, [isOwner, requestId, canRescore]);
 
   useEffect(() => {
     if (!isTargeted || !isOwner) return;
@@ -223,7 +226,7 @@ export default function RequestTargetingSummary({ requestId, isOwner, canRecordV
   return <section className="mt-8 rounded-3xl border border-cyan-100 bg-white p-6 shadow-sm sm:p-8">
     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
       <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-700">{tr(isRu, "Geo Tender tarqatish", "Распределение Geo Tender")}</p><h2 className="mt-2 text-xl font-semibold text-[#0b1f3a]">{tr(isRu, "Mos hamkorlar voronkasi", "Воронка подходящих партнёров")}</h2><p className="mt-2 text-sm text-slate-500">{tr(isRu, "Har bir bosqichni bosing — shu bosqichdagi hamkorlar kimligi va nima uchun mos kelgani ko‘rinadi.", "Нажмите на этап — увидите партнёров на этом этапе и почему они подошли.")}</p><p className="mt-2 text-xs font-medium text-emerald-700">● {tr(isRu, "Avtomatik yangilanadi", "Обновляется автоматически")}{lastUpdatedLabel ? ` · ${tr(isRu, "so‘nggi", "последнее")}: ${lastUpdatedLabel}` : ""}</p></div>
-      <div className="flex flex-wrap items-center gap-2"><span className="w-fit rounded-full bg-cyan-50 px-3 py-1.5 text-xs font-semibold text-cyan-800">Targeted</span><button type="button" onClick={() => void refreshOwner()} disabled={refreshing} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-800 disabled:opacity-50">{refreshing ? tr(isRu, "Yangilanmoqda...", "Обновление...") : tr(isRu, "Yangilash", "Обновить")}</button></div>
+      <div className="flex flex-wrap items-center gap-2"><span className="w-fit rounded-full bg-cyan-50 px-3 py-1.5 text-xs font-semibold text-cyan-800">{scopeRegion || "Geo-Tender"}</span><button type="button" onClick={() => void refreshOwner(true, true, canRescore)} disabled={refreshing} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-800 disabled:opacity-50">{refreshing ? tr(isRu, "Yangilanmoqda...", "Обновление...") : canRescore ? tr(isRu, "Qayta saralash", "Подобрать заново") : tr(isRu, "Yangilash", "Обновить")}</button></div>
     </div>
 
     {errorText && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{errorText}</p>}
@@ -246,6 +249,7 @@ export default function RequestTargetingSummary({ requestId, isOwner, canRecordV
       {!visibleStageTargets.length && <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">{tr(isRu, "Bu bosqichda hali hamkor yo‘q.", "На этом этапе пока нет партнёров.")}</p>}
     </div>}
 
+    {scopeRegion && <p className="mt-4 text-sm text-cyan-800">{tr(isRu, "Avtomatik saralash hududi", "Область автоматического подбора")}: {scopeRegion}. {tr(isRu, "Hudud chegarasi avtomatik kengaytirilmaydi.", "Граница автоматически не расширяется.")}</p>}
     {!targets.length && <p className="mt-5 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-sm text-slate-500">{tr(isRu, "Hozircha mos ichki hamkor topilmadi. Supplier profillari to‘ldirilgani sari matching aniqroq bo‘ladi.", "Пока подходящие внутренние партнёры не найдены. Чем полнее профили поставщиков, тем точнее подбор.")}</p>}
   </section>;
 }

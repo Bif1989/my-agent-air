@@ -204,7 +204,7 @@ export default function SupplierMatching({ request }: { request: RequestRecord }
       ? tr(isRu, "Taklif so‘rovini yuborib bo‘lmadi. Qayta urinib ko‘ring.", "Не удалось отправить запрос предложения. Попробуйте ещё раз.")
       : "";
 
-  const targetingSummary = <RequestTargetingSummary requestId={request.id} isOwner distributionMode={request.distribution_mode || "targeted"} />;
+  const targetingSummary = <RequestTargetingSummary requestId={request.id} isOwner canRescore scopeRegion={request.geo_region} distributionMode={request.distribution_mode || "targeted"} />;
   if (!enabled) return targetingSummary;
 
   return <>

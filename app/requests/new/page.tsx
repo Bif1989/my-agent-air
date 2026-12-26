@@ -12,6 +12,7 @@ import { createRequest, type RequestDistributionMode, type RequestPayload } from
 import { getMyBillingRoles } from "@/app/billing/billing-api";
 import type { BillingRoleOption } from "@/lib/billing-roles";
 import { getStoredSession, type AuthSession } from "@/lib/supabase-auth";
+import { UZBEKISTAN_REGIONS, isGeoRegion, type GeoRegion } from "@/lib/geo-regions";
 import { useUiSettings } from "@/lib/ui-settings";
 
 export default function NewRequestPage() {
@@ -24,6 +25,7 @@ export default function NewRequestPage() {
   const [roles, setRoles] = useState<BillingRoleOption[]>([]);
   const [actingRole, setActingRole] = useState("");
   const [distributionMode, setDistributionMode] = useState<RequestDistributionMode>("targeted");
+  const [geoRegion, setGeoRegion] = useState<GeoRegion | "">("");
 
   useEffect(() => {
     const storedSession = getStoredSession();
@@ -48,7 +50,7 @@ export default function NewRequestPage() {
     if (!session) throw new Error(isRu ? "Сессия не найдена. Войдите снова." : "Session topilmadi. Qaytadan kiring.");
     if (roles.length > 1 && !actingRole) throw new Error(isRu ? "Выберите направление, от имени которого создаёте запрос." : "So‘rovni qaysi yo‘nalish nomidan yaratayotganingizni tanlang.");
     try {
-      const created = await createRequest({ ...payload, distribution_mode: distributionMode, acting_role: actingRole || roles[0]?.role || null }, session.user.id);
+      const created = await createRequest({ ...payload, distribution_mode: distributionMode, geo_region: distributionMode === "targeted" ? geoRegion || null : null, acting_role: actingRole || roles[0]?.role || null }, session.user.id);
       router.push(`/requests/${created.id}`);
     } catch (error) {
       throw error instanceof Error ? error : new Error(isRu ? "Не удалось создать запрос. Попробуйте ещё раз." : "So‘rovni yaratib bo‘lmadi. Qayta urinib ko‘ring.");
@@ -80,6 +82,15 @@ export default function NewRequestPage() {
                   <span><span className="block text-sm font-semibold text-[#0b1f3a]">{isRu ? "Открытый B2B-тендер" : "Ochiq B2B tender"}</span><span className="mt-1 block text-xs leading-5 text-slate-600">{isRu ? "Доступен участникам рынка с действующим доступом. Возможны уведомления согласно их настройкам." : "Ruxsatga ega faol bozor ishtirokchilari ko‘rishi mumkin. Ularning sozlamalariga muvofiq xabarnoma yuborilishi mumkin."}</span></span>
                 </label>
               </div>
+              {distributionMode === "targeted" && <div className="mt-4 rounded-xl border border-cyan-100 bg-cyan-50/60 p-4">
+                <label className="block text-sm font-semibold text-[#0b1f3a]">{isRu ? "Строго ограничить подбор областью" : "Saralashni faqat tanlangan hudud bilan cheklash"}
+                  <select value={geoRegion} onChange={(event) => setGeoRegion(isGeoRegion(event.target.value) ? event.target.value : "")} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                    <option value="">{isRu ? "Без строгого ограничения (обычный Geo-Tender)" : "Qat’iy hudud chegarasisiz (odatiy Geo-Tender)"}</option>
+                    {UZBEKISTAN_REGIONS.map((region) => <option key={region} value={region}>{region}</option>)}
+                  </select>
+                </label>
+                <p className="mt-2 text-xs leading-5 text-slate-600">{isRu ? "Система подберёт только партнёров с указанной областью или заявленной зоной обслуживания в ней. Если совпадений нет, запрос не расширяется автоматически." : "Tizim faqat shu hududda joylashgan yoki shu hududda xizmat ko‘rsatishini bildirgan hamkorlarni avtomatik saralaydi. Mos hamkor topilmasa, so‘rov o‘z-o‘zidan kengaytirilmaydi."}</p>
+              </div>}
               {distributionMode === "broadcast" && <p role="status" className="mt-3 text-xs leading-5 text-amber-800">{isRu ? "Перед публикацией проверьте, что запрос не содержит персональных данных туристов или конфиденциальных сведений." : "E’lon qilishdan oldin so‘rovda turistlarning shaxsiy yoki maxfiy ma’lumotlari yo‘qligini tekshiring."}</p>}
             </fieldset>
             <RequestForm initialValues={draft} submitLabel={isRu ? "Создать запрос" : "So‘rovni yaratish"} submittingLabel={isRu ? "Создание..." : "Yaratilmoqda..."} onSubmit={handleCreate} />

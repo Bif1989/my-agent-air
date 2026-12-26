@@ -10,6 +10,7 @@ import {
   type SupplierCapabilityType,
   type SupplierPriceBasis,
 } from "@/app/profile/supplier-capabilities-api";
+import { UZBEKISTAN_REGIONS } from "@/lib/geo-regions";
 import { useUiSettings } from "@/lib/ui-settings";
 
 const TYPE_LABELS: Record<SupplierCapabilityType, { uz: string; ru: string }> = {
@@ -35,8 +36,6 @@ const PRICE_LABELS: Record<SupplierPriceBasis, { uz: string; ru: string }> = {
   per_unit: { uz: "1 birlik uchun", ru: "За единицу" },
 };
 
-const UZBEKISTAN_REGIONS = ["Qoraqalpog‘iston", "Andijon", "Buxoro", "Farg‘ona", "Jizzax", "Xorazm", "Namangan", "Navoiy", "Qashqadaryo", "Samarqand", "Sirdaryo", "Surxondaryo", "Toshkent viloyati", "Toshkent shahri"];
-
 const TYPE_OPTIONS = Object.keys(TYPE_LABELS) as SupplierCapabilityType[];
 const PRICE_OPTIONS = Object.keys(PRICE_LABELS) as SupplierPriceBasis[];
 const tr = (isRu: boolean, uz: string, ru: string) => isRu ? ru : uz;
@@ -49,10 +48,10 @@ function serviceAreas(row: SupplierCapabilityRecord) {
     : [];
 }
 
-function emptyCapability(defaultCity: string): EditableSupplierCapability {
+function emptyCapability(defaultCity: string, defaultRegion: string): EditableSupplierCapability {
   return {
     capability_type: "hotel",
-    region: "",
+    region: defaultRegion,
     city: defaultCity,
     district: "",
     address: "",
@@ -92,7 +91,7 @@ function fieldClass() {
 
 type FeedbackCode = "load" | "city" | "duplicate" | "invalid_number" | "save" | "saved" | "";
 
-export default function SupplierCapabilities({ defaultCity }: { defaultCity: string }) {
+export default function SupplierCapabilities({ defaultCity, defaultRegion = "" }: { defaultCity: string; defaultRegion?: string }) {
   const { isRu } = useUiSettings();
   const [rows, setRows] = useState<SupplierCapabilityRecord[]>([]);
   const [editing, setEditing] = useState<EditableSupplierCapability | null>(null);
@@ -100,6 +99,7 @@ export default function SupplierCapabilities({ defaultCity }: { defaultCity: str
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackCode>("");
 
+  const incompleteActive = rows.filter(row => row.is_active && (!row.city?.trim() || !row.region?.trim() || row.onboarding_status !== "complete")).length;
   const usedTypes = useMemo(() => new Set(rows.map((row) => row.capability_type)), [rows]);
 
   useEffect(() => {
@@ -113,7 +113,7 @@ export default function SupplierCapabilities({ defaultCity }: { defaultCity: str
 
   function startNew() {
     const firstUnused = TYPE_OPTIONS.find((type) => !usedTypes.has(type));
-    const draft = emptyCapability(defaultCity);
+    const draft = emptyCapability(defaultCity, defaultRegion);
     if (firstUnused) draft.capability_type = firstUnused;
     setEditing(draft);
     setFeedback("");
@@ -164,18 +164,19 @@ export default function SupplierCapabilities({ defaultCity }: { defaultCity: str
       <button type="button" onClick={startNew} disabled={usedTypes.size >= TYPE_OPTIONS.length} className="rounded-xl bg-[#0b1f3a] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">+ {tr(isRu, "Xizmat qo‘shish", "Добавить услугу")}</button>
     </div>
 
+    {!loading && incompleteActive > 0 && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{tr(isRu, `${incompleteActive} ta faol xizmat profilini tekshiring: shahar va viloyatni tasdiqlang, kerak bo‘lsa qo‘shimcha xizmat hududlarini kiriting.`, `Проверьте ${incompleteActive} активных услуг: подтвердите город и область, при необходимости добавьте зоны обслуживания.`)}</p>}
     {loading ? <div className="mt-6 h-28 animate-pulse rounded-2xl bg-slate-100" /> : <div className="mt-6 grid gap-3 md:grid-cols-2">{rows.length ? rows.map((row) => {
       const areas = serviceAreas(row);
       return <button key={row.id} type="button" onClick={() => { setEditing(toEditable(row)); setFeedback(""); }} className={`rounded-2xl border p-5 text-left transition hover:border-blue-300 ${editing?.id === row.id ? "border-blue-400 ring-4 ring-blue-50" : "border-slate-200"}`}>
         <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-[#0b1f3a]">{typeLabel(row.capability_type, isRu)}</p><p className="mt-1 text-sm text-slate-500">{[row.city, row.district, row.region].filter(Boolean).join(" · ") || tr(isRu, "Hudud ko‘rsatilmagan", "Регион не указан")}</p></div><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${row.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{row.is_active ? tr(isRu, "Faol", "Активно") : tr(isRu, "Nofaol", "Неактивно")}</span></div>
-        <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">{row.capacity != null && <span className="rounded-full bg-slate-100 px-2.5 py-1">{tr(isRu, "Sig‘im", "Вместимость")}: {row.capacity}</span>}{row.min_price != null && <span className="rounded-full bg-slate-100 px-2.5 py-1">{tr(isRu, "Min", "Мин")}: {Number(row.min_price).toLocaleString(isRu ? "ru-RU" : "uz-UZ")} {row.currency || ""}</span>}{areas.length > 0 && <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-cyan-800">{tr(isRu, "Qamrov", "Зона")}: {areas.slice(0, 2).join(", ")}{areas.length > 2 ? ` +${areas.length - 2}` : ""}</span>}<span className="rounded-full bg-slate-100 px-2.5 py-1">{row.onboarding_status === "complete" ? tr(isRu, "Profil tayyor", "Профиль готов") : tr(isRu, "To‘ldirish kerak", "Нужно заполнить")}</span></div>
+        <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">{row.capacity != null && <span className="rounded-full bg-slate-100 px-2.5 py-1">{tr(isRu, "Sig‘im", "Вместимость")}: {row.capacity}</span>}{row.min_price != null && <span className="rounded-full bg-slate-100 px-2.5 py-1">{tr(isRu, "Min", "Мин")}: {Number(row.min_price).toLocaleString(isRu ? "ru-RU" : "uz-UZ")} {row.currency || ""}</span>}{areas.length > 0 && <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-cyan-800">{tr(isRu, "Qamrov", "Зона")}: {areas.slice(0, 2).join(", ")}{areas.length > 2 ? ` +${areas.length - 2}` : ""}</span>}<span className="rounded-full bg-slate-100 px-2.5 py-1">{row.onboarding_status === "complete" && row.city?.trim() && row.region?.trim() ? tr(isRu, "Profil tayyor", "Профиль готов") : tr(isRu, "To‘ldirish kerak", "Нужно заполнить")}</span></div>
       </button>;
     }) : <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-7 text-center text-sm text-slate-500 md:col-span-2">{tr(isRu, "Hali xizmat profili yo‘q. “Xizmat qo‘shish” orqali Geo Tender matchingni aniqroq qiling.", "Пока нет профиля услуг. Добавьте услугу, чтобы Geo Tender точнее подбирал запросы.")}</div>}</div>}
 
     {editing && <div className="mt-7 border-t border-slate-100 pt-6">
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Xizmat turi", "Тип услуги")}<select value={editing.capability_type} disabled={Boolean(editing.id)} onChange={(event) => updateField("capability_type", event.target.value as SupplierCapabilityType)} className={fieldClass()}>{TYPE_OPTIONS.map((type) => <option key={type} value={type} disabled={!editing.id && usedTypes.has(type)}>{typeLabel(type, isRu)}</option>)}</select></label>
-        <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Viloyat", "Область")}<input list="geo-tender-regions" value={editing.region} maxLength={100} onChange={(event) => updateField("region", event.target.value)} placeholder={tr(isRu, "Masalan, Namangan", "Например, Наманган")} className={fieldClass()} /><datalist id="geo-tender-regions">{UZBEKISTAN_REGIONS.map((region) => <option key={region} value={region} />)}</datalist></label>
+        <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Viloyat", "Область")}<input list="geo-tender-regions" value={editing.region} maxLength={100} onChange={(event) => updateField("region", event.target.value)} placeholder={tr(isRu, "Masalan, Namangan viloyati", "Например, Namangan viloyati")} className={fieldClass()} /><datalist id="geo-tender-regions">{UZBEKISTAN_REGIONS.map((region) => <option key={region} value={region} />)}</datalist></label>
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Asosiy shahar *", "Основной город *")}<input value={editing.city} maxLength={100} onChange={(event) => updateField("city", event.target.value)} placeholder={tr(isRu, "Masalan, Chust", "Например, Чуст")} className={fieldClass()} /></label>
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Tuman", "Район")}<input value={editing.district} maxLength={100} onChange={(event) => updateField("district", event.target.value)} className={fieldClass()} /></label>
         <label className="text-sm font-semibold text-[#0b1f3a]">{tr(isRu, "Manzil", "Адрес")}<input value={editing.address} maxLength={240} onChange={(event) => updateField("address", event.target.value)} className={fieldClass()} /></label>
